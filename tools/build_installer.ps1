@@ -19,7 +19,8 @@
 [CmdletBinding()]
 param(
     [string]$IsccPath,
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    [string]$Version
 )
 
 $ErrorActionPreference = "Stop"
@@ -46,6 +47,9 @@ if ($cmakeLists -notmatch 'project\(\s*KeepAwake\s+VERSION\s+(\d+\.\d+\.\d+)') {
     throw "无法从 CMakeLists.txt 解析 project() 版本号"
 }
 $version = $Matches[1]
+if ($Version -and $Version -ne $version) {
+    throw "标签版本 $Version 与 CMakeLists.txt 版本 $version 不一致"
+}
 
 if (-not $IsccPath) {
     $candidates = @($env:ISCC)

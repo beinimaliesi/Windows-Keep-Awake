@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -41,7 +41,7 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item build/vs2022-x64/Release/KeepAwake.exe "dist/KeepAwake-$version-x64.exe"
           # windows-2022 镜像预装 Inno Setup 6，脚本会按默认安装目录定位 ISCC。
-          ./tools/build_installer.ps1 -SkipBuild
+          ./tools/build_installer.ps1 -SkipBuild -Version $version
           # 生成 sha256sum 兼容格式（小写哈希 + 两个空格 + 文件名），便于 sha256sum -c 校验。
           # 显式写入 LF，避免 Windows 换行导致 Linux/WSL 下解析失败。
           $lines = Get-ChildItem dist/*.exe | ForEach-Object {
@@ -49,8 +49,33 @@ jobs:
           }
           [IO.File]::WriteAllText("$PWD/dist/SHA256SUMS.txt", (($lines -join "`n") + "`n"), [Text.UTF8Encoding]::new($false))
 
-      - name: Publish GitHub Release
+      - name: Upload release assets
         if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v7
+        with:
+          name: KeepAwake-release-assets
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download release assets
+        uses: actions/download-artifact@v7
+        with:
+          name: KeepAwake-release-assets
+          path: dist
+
+      - name: Publish GitHub Release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}

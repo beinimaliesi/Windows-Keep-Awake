@@ -94,6 +94,13 @@ int WINAPI wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE, _In_ PWSTR, _In
     const DWORD mutexError = ::GetLastError();
     ScopedHandle instanceMutexGuard(instanceMutex);
 
+    if (instanceMutex == nullptr) {
+        wchar_t errorMessage[256]{};
+        swprintf_s(errorMessage, L"无法创建单实例互斥量。错误码：%lu", mutexError);
+        MessageBoxW(nullptr, errorMessage, L"Keep Awake", MB_ICONERROR | MB_OK);
+        return 1;
+    }
+
     if (mutexError == ERROR_ALREADY_EXISTS) {
         ActivateExistingInstance();
         return 0;
