@@ -1,0 +1,70 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Configure
+        run: cmake --preset vs2022-x64
+
+      - name: Build Release
+        run: cmake --build --preset vs2022-x64-release
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: KeepAwake-x64
+          path: build/vs2022-x64/Release/KeepAwake.exe
+          if-no-files-found: error
+
+      - name: Package release assets
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart('v')
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item build/vs2022-x64/Release/KeepAwake.exe "dist/KeepAwake-$version-x64.exe"
+          # windows-2022 镜像预装 Inno Setup 6，脚本会按默认安装目录定位 ISCC。
+          ./tools/build_installer.ps1 -SkipBuild
+          # 生成 sha256sum 兼容格式（小写哈希 + 两个空格 + 文件名），便于 sha256sum -c 校验。
+          # 显式写入 LF，避免 Windows 换行导致 Linux/WSL 下解析失败。
+          $lines = Get-ChildItem dist/*.exe | ForEach-Object {
+            "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
+          }
+          [IO.File]::WriteAllText("$PWD/dist/SHA256SUMS.txt", (($lines -join "`n") + "`n"), [Text.UTF8Encoding]::new($false))
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart('v')
+          # 优先使用手写发布说明；缺失时回退到自动生成的 changelog，避免发布失败。
+          $notesFile = "docs/release-notes/$version.md"
+          if (Test-Path $notesFile) {
+            $notesArgs = @("--notes-file", $notesFile)
+          } else {
+            $notesArgs = @("--generate-notes")
+          }
+          gh release create "${{ github.ref_name }}" `
+            "dist/KeepAwake-$version-x64.exe" `
+            "dist/KeepAwake-$version-x64-setup.exe" `
+            "dist/SHA256SUMS.txt" `
+            --title "Keep Awake $version" @notesArgs

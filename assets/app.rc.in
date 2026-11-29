@@ -1,0 +1,42 @@
+#include <windows.h>
+#include "@RESOURCE_HEADER_PATH@"
+
+// 源文件由 configure_file 生成，无 BOM；显式声明 UTF-8，避免中文在非中文系统上乱码。
+#pragma code_page(65001)
+
+IDI_APP_ICON ICON "@APP_ICON_PATH@"
+1 RT_MANIFEST "@APP_MANIFEST_PATH@"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,@PROJECT_VERSION_TWEAK@
+ PRODUCTVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,@PROJECT_VERSION_TWEAK@
+ FILEFLAGSMASK 0x3fL
+#ifdef _DEBUG
+ FILEFLAGS 0x1L
+#else
+ FILEFLAGS 0x0L
+#endif
+ FILEOS 0x40004L
+ FILETYPE 0x1L
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        // 0x804 = zh-CN，0x4b0 = 1200 (Unicode)，与下方中文描述保持一致。
+        BLOCK "080404b0"
+        BEGIN
+            VALUE "CompanyName", "beinimaliesi"
+            VALUE "FileDescription", "Keep Awake — 保持系统与显示器唤醒"
+            VALUE "FileVersion", "@PROJECT_VERSION@"
+            VALUE "InternalName", "KeepAwake"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Keep Awake contributors"
+            VALUE "OriginalFilename", "KeepAwake.exe"
+            VALUE "ProductName", "Keep Awake"
+            VALUE "ProductVersion", "@PROJECT_VERSION@"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x804, 1200
+    END
+END
