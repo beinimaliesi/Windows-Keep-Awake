@@ -169,7 +169,7 @@ uv run --with pillow --python 3.12 tools/generate_icon.py --preview-dir agent-wo
 
 ## 实测
 
-2026-11-29，在 Windows 11 上使用 1.0.0 Release（默认“电源管理控制”方式）连续运行约 8 小时：
+2026-11-29，在 Windows 11 上使用 v1.0.0 Release（默认“电源管理控制”方式）连续运行约 8 小时：
 
 - 应用与系统保持运行；
 - 系统未因空闲休眠；
