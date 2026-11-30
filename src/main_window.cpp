@@ -353,22 +353,48 @@ void MainWindow::OnDestroy() {
 void MainWindow::OnPaint() {
     PAINTSTRUCT paint{};
     HDC hdc = BeginPaint(hwnd_, &paint);
+    if (hdc == nullptr) {
+        return;
+    }
 
     RECT client{};
-    GetClientRect(hwnd_, &client);
+    if (!GetClientRect(hwnd_, &client) || client.right <= 0 || client.bottom <= 0) {
+        EndPaint(hwnd_, &paint);
+        return;
+    }
 
     HDC memoryDc = CreateCompatibleDC(hdc);
+    if (memoryDc == nullptr) {
+        EndPaint(hwnd_, &paint);
+        return;
+    }
+
     HBITMAP bitmap = CreateCompatibleBitmap(hdc, client.right, client.bottom);
+    if (bitmap == nullptr) {
+        DeleteDC(memoryDc);
+        EndPaint(hwnd_, &paint);
+        return;
+    }
+
     HGDIOBJ previousBitmap = SelectObject(memoryDc, bitmap);
+    if (previousBitmap == nullptr || previousBitmap == HGDI_ERROR) {
+        DeleteObject(bitmap);
+        DeleteDC(memoryDc);
+        EndPaint(hwnd_, &paint);
+        return;
+    }
+
     {
         Gdiplus::Graphics graphics(memoryDc);
-        graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-        graphics.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit);
-        // 兼容位图初始为黑色；先填底色，避免缩放绘制在边缘反锯齿时露出黑线。
-        graphics.Clear(kBackground);
-        const Gdiplus::REAL scale = static_cast<Gdiplus::REAL>(dpi_) / 96.0f;
-        graphics.ScaleTransform(scale, scale);
-        PaintContent(graphics);
+        if (graphics.GetLastStatus() == Gdiplus::Ok) {
+            graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+            graphics.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit);
+            // 兼容位图初始为黑色；先填底色，避免缩放绘制在边缘反锯齿时露出黑线。
+            graphics.Clear(kBackground);
+            const Gdiplus::REAL scale = static_cast<Gdiplus::REAL>(dpi_) / 96.0f;
+            graphics.ScaleTransform(scale, scale);
+            PaintContent(graphics);
+        }
     }
     BitBlt(hdc, 0, 0, client.right, client.bottom, memoryDc, 0, 0, SRCCOPY);
 
