@@ -78,3 +78,25 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Tasks: deskto
 
 [Run]
 Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(AppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+function RemoveAutoStartIfOwned(): Boolean;
+var
+  Value: String;
+  Expected: String;
+begin
+  Result := False;
+  if RegQueryStringValue(HKEY_CURRENT_USER,
+       'Software\Microsoft\Windows\CurrentVersion\Run', 'Keep Awake', Value) then begin
+    Expected := '"' + ExpandConstant('{app}\{#AppExeName}') + '"';
+    if CompareText(Value, Expected) = 0 then
+      Result := RegDeleteValue(HKEY_CURRENT_USER,
+        'Software\Microsoft\Windows\CurrentVersion\Run', 'Keep Awake');
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+    RemoveAutoStartIfOwned();
+end;

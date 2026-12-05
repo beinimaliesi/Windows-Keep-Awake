@@ -416,9 +416,49 @@ Per-Monitor V2（`app.manifest` 中的 `dpiAwareness`）需要 Windows 10 1703�
 
 用 `SendMessage` 合成 `WM_MOUSEMOVE` 无法验证 hover：`TrackMouseEvent` 会检测真实光标位置，不在窗口内时立即投递 `WM_MOUSELEAVE` 清空状态。必须使用 `SetCursorPos` 移动真实光标，并通过读取屏幕像素或 `GetCursorInfo` 的 `hCursor` 形状判定结果。
 
-## 10. 参考资料
+## 10. 开机自启
+
+### 10.1 实现方式
+
+程序在 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 下写入名为 `Keep Awake` 的 `REG_SZ` 值：
+
+```text
+"C:\Program Files\Keep Awake\KeepAwake.exe"
+```
+
+- 只影响当前 Windows 用户，无需管理员权限，与程序 `asInvoker` 的权限模型一致；
+- 路径必须加双引号，避免含空格的安装目录被命令行解析成多个参数；
+- 微软文档规定该值是不超过 260 个字符的命令行，超长时程序提示失败而不写入；
+- 勾选时写入当前 exe 的绝对路径；取消勾选时删除该值。
+
+程序启动时读取该值并与当前 exe 路径比较（大小写无关）：
+
+- 值不存在：复选框未勾选；
+- 值与当前路径一致：勾选；
+- 值指向其他路径（便携版被移动或旧安装）：显示未勾选，重新勾选即可把路径更新为当前位置。
+
+### 10.2 语义与边界
+
+- “开机自启”实际是**当前用户登录后启动**，不是登录界面出现前启动；后者需要服务或计划任务，与本程序“无后台服务”的定位冲突。
+- 自启只启动程序窗口，不会自动开启保活；关闭窗口仍然停止保活。
+- Windows 可能延迟执行 Run 项，不保证启动时间点。
+- 任务管理器「启动应用」可以禁用该条目，状态记录在未公开的 `StartupApproved\Run` 二进制值中；本程序只读取 Run 键，复选框表示“已注册”，不表示“实际未被系统禁用”。
+- 安装包卸载时仅在该值指向本次安装目录时删除，避免误删便携版或其他安装位置的自启项；多用户机器上其他用户的自启项需要各自取消。
+
+### 10.3 验证
+
+勾选后重新登录，确认程序自动启动；或直接查询注册表：
+
+```powershell
+Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "Keep Awake"
+```
+
+取消勾选后该值应消失。便携版移动 exe 后重新启动程序，复选框应显示未勾选，重新勾选后值应指向新路径。
+
+## 11. 参考资料
 
 - [SetThreadExecutionState](https://learn.microsoft.com/windows/win32/api/winbase/nf-winbase-setthreadexecutionstate)
+- [Run and RunOnce Registry Keys](https://learn.microsoft.com/windows/win32/setupapi/run-and-runonce-registry-keys)
 - [PowerCreateRequest](https://learn.microsoft.com/windows/win32/api/winbase/nf-winbase-powercreaterequest)
 - [PowerSetRequest](https://learn.microsoft.com/windows/win32/api/winbase/nf-winbase-powersetrequest)
 - [PowerClearRequest](https://learn.microsoft.com/windows/win32/api/winbase/nf-winbase-powerclearrequest)

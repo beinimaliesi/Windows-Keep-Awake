@@ -26,6 +26,9 @@ private:
     static LRESULT CALLBACK RadioSubclassProc(HWND hwnd, UINT message, WPARAM wParam,
                                               LPARAM lParam, UINT_PTR subclassId,
                                               DWORD_PTR refData);
+    static LRESULT CALLBACK AutoStartSubclassProc(HWND hwnd, UINT message, WPARAM wParam,
+                                                  LPARAM lParam, UINT_PTR subclassId,
+                                                  DWORD_PTR refData);
     LRESULT HandleMessage(UINT message, WPARAM wParam, LPARAM lParam);
 
     void OnCreate();
@@ -33,6 +36,7 @@ private:
     bool ConfirmClose();
     void OnPaint();
     void OnDrawItem(const DRAWITEMSTRUCT& item);
+    void DrawAutoStartItem(const DRAWITEMSTRUCT& item);
     void OnDpiChanged(UINT dpi, const RECT* suggestedRect);
     void OnCommand(int controlId, int notification);
     void OnTick();
@@ -71,7 +75,10 @@ private:
     std::unique_ptr<Gdiplus::Font> fontFooter_;
 
     HWND radios_[4]{};
+    HWND autoStartCheckbox_ = nullptr;
 
+    bool autoStart_ = false;
+    bool hoveredAutoStart_ = false;
     bool awake_ = false;
     bool statusError_ = false;
     bool runtimeWarning_ = false;

@@ -1,5 +1,6 @@
 #include "main_window.h"
 
+#include "auto_start.h"
 #include "resource.h"
 
 #include <commctrl.h>
@@ -14,10 +15,11 @@ namespace {
 constexpr wchar_t kWindowTitle[] = L"Keep Awake";
 
 constexpr int kClientWidthDip = 440;
-constexpr int kClientHeightDip = 452;
+constexpr int kClientHeightDip = 504;
 
 constexpr int kRadioFirstId = 1001;
 constexpr int kRadioCount = 4;
+constexpr int kAutoStartCheckboxId = 1005;
 constexpr UINT_PTR kTickTimerId = 1;
 
 constexpr int kMarginDip = 28;
@@ -28,12 +30,17 @@ constexpr int kRadioTopDip = 236;
 constexpr int kRadioWidthDip = kContentWidthDip - 16;
 constexpr int kRadioHeightDip = 40;
 
+constexpr int kAutoStartTopDip = 412;
+constexpr int kFooterTopDip = 466;
+
 const wchar_t* const kRadioLabels[kRadioCount] = {
     L"线程保活",
     L"电源管理控制",
     L"按键模拟保活",
     L"鼠标微动保活",
 };
+
+constexpr wchar_t kAutoStartLabel[] = L"开机自启";
 
 // Material 视觉语言：纯色底、8px 圆角、1px 描边替代投影，字重统一 Regular。
 const Gdiplus::Color kBackground(248, 249, 250);
@@ -58,6 +65,7 @@ constexpr float kRowRadius = 8.0f;
 const Gdiplus::RectF kCardRect(28.0f, 94.0f, 384.0f, 92.0f);
 const Gdiplus::RectF kSwitchRect(330.0f, 123.0f, 52.0f, 32.0f);
 const Gdiplus::RectF kOptionsRect(28.0f, 230.0f, 384.0f, 172.0f);
+const Gdiplus::RectF kAutoStartCardRect(28.0f, 410.0f, 384.0f, 44.0f);
 
 HICON LoadAppIcon(HINSTANCE instance, int width, int height) {
     return static_cast<HICON>(LoadImageW(instance, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON,
@@ -332,6 +340,22 @@ void MainWindow::OnCreate() {
         }
     }
 
+    autoStartCheckbox_ = CreateWindowExW(
+        0, L"BUTTON", kAutoStartLabel,
+        WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW | BS_AUTOCHECKBOX, 0, 0, 0,
+        0, hwnd_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kAutoStartCheckboxId)), instance_,
+        nullptr);
+    if (autoStartCheckbox_) {
+        SetWindowSubclass(autoStartCheckbox_, &MainWindow::AutoStartSubclassProc,
+                          static_cast<UINT_PTR>(kAutoStartCheckboxId),
+                          reinterpret_cast<DWORD_PTR>(this));
+    }
+
+    autoStart_ = QueryAutoStart() == AutoStartState::Enabled;
+    if (autoStartCheckbox_) {
+        SendMessageW(autoStartCheckbox_, BM_SETCHECK, autoStart_ ? BST_CHECKED : BST_UNCHECKED, 0);
+    }
+
     Layout();
     UpdateStatusText();
 }
@@ -405,6 +429,10 @@ void MainWindow::OnPaint() {
 }
 
 void MainWindow::OnDrawItem(const DRAWITEMSTRUCT& item) {
+    if (item.CtlID == kAutoStartCheckboxId) {
+        DrawAutoStartItem(item);
+        return;
+    }
     if (item.CtlID < kRadioFirstId || item.CtlID >= kRadioFirstId + kRadioCount) {
         return;
     }
@@ -485,6 +513,77 @@ void MainWindow::OnDrawItem(const DRAWITEMSTRUCT& item) {
     }
 }
 
+void MainWindow::DrawAutoStartItem(const DRAWITEMSTRUCT& item) {
+    {
+        Gdiplus::Graphics graphics(item.hDC);
+        graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        graphics.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit);
+        const Gdiplus::REAL scale = static_cast<Gdiplus::REAL>(dpi_) / 96.0f;
+        graphics.ScaleTransform(scale, scale);
+        graphics.Clear(kCardFill);
+
+        if (hoveredAutoStart_) {
+            Gdiplus::GraphicsPath rowPath;
+            AddRoundedRect(rowPath,
+                           Gdiplus::RectF(4.0f, 2.0f,
+                                          static_cast<Gdiplus::REAL>(kRadioWidthDip) - 8.0f,
+                                          static_cast<Gdiplus::REAL>(kRadioHeightDip) - 4.0f),
+                           kRowRadius);
+            Gdiplus::SolidBrush rowBrush(kRowHover);
+            graphics.FillPath(&rowBrush, &rowPath);
+        }
+
+        const Gdiplus::REAL centerX = 22.0f;
+        const Gdiplus::REAL centerY = static_cast<Gdiplus::REAL>(kRadioHeightDip) / 2.0f;
+        const Gdiplus::REAL boxSize = 18.0f;
+        const Gdiplus::RectF boxRect(centerX - boxSize / 2.0f, centerY - boxSize / 2.0f, boxSize,
+                                     boxSize);
+
+        Gdiplus::GraphicsPath boxPath;
+        AddRoundedRect(boxPath, boxRect, 3.0f);
+        if (autoStart_) {
+            Gdiplus::SolidBrush boxBrush(kAccent);
+            graphics.FillPath(&boxBrush, &boxPath);
+
+            // Material 风格对勾：两段折线，端点收在方框内部。
+            Gdiplus::Pen checkPen(kSwitchKnob, 2.0f);
+            checkPen.SetStartCap(Gdiplus::LineCapRound);
+            checkPen.SetEndCap(Gdiplus::LineCapRound);
+            checkPen.SetLineJoin(Gdiplus::LineJoinRound);
+            graphics.DrawLine(&checkPen, centerX - 4.5f, centerY,
+                              centerX - 1.5f, centerY + 3.0f);
+            graphics.DrawLine(&checkPen, centerX - 1.5f, centerY + 3.0f,
+                              centerX + 5.0f, centerY - 4.0f);
+        } else {
+            Gdiplus::SolidBrush boxBrush(kCardFill);
+            graphics.FillPath(&boxBrush, &boxPath);
+            Gdiplus::Pen boxPen(kRadioRing, 1.5f);
+            graphics.DrawPath(&boxPen, &boxPath);
+        }
+
+        const Gdiplus::REAL textLeft = centerX + boxSize / 2.0f + 14.0f;
+        DrawTextLine(graphics, kAutoStartLabel, *fontOption_, kTextPrimary,
+                     Gdiplus::RectF(textLeft, 0.0f,
+                                    static_cast<Gdiplus::REAL>(kRadioWidthDip) - textLeft - 12.0f,
+                                    static_cast<Gdiplus::REAL>(kRadioHeightDip)));
+    }
+
+    if ((item.itemState & ODS_FOCUS) != 0) {
+        Gdiplus::Graphics graphics(item.hDC);
+        graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        const Gdiplus::REAL scale = static_cast<Gdiplus::REAL>(dpi_) / 96.0f;
+        graphics.ScaleTransform(scale, scale);
+        Gdiplus::GraphicsPath focusPath;
+        AddRoundedRect(focusPath,
+                       Gdiplus::RectF(3.0f, 1.0f,
+                                      static_cast<Gdiplus::REAL>(kRadioWidthDip) - 6.0f,
+                                      static_cast<Gdiplus::REAL>(kRadioHeightDip) - 2.0f),
+                       kRowRadius);
+        Gdiplus::Pen focusPen(kAccent, 2.0f);
+        graphics.DrawPath(&focusPen, &focusPath);
+    }
+}
+
 void MainWindow::PaintContent(Gdiplus::Graphics& graphics) {
     graphics.Clear(kBackground);
 
@@ -533,8 +632,11 @@ void MainWindow::PaintContent(Gdiplus::Graphics& graphics) {
 
     DrawCard(graphics, kOptionsRect, kCardRadius, kCardBorder);
 
+    DrawCard(graphics, kAutoStartCardRect, kCardRadius, kCardBorder);
+
     DrawTextLine(graphics, modeDescription_, *fontFooter_, kTextSecondary,
-                 Gdiplus::RectF(kMarginDip, 414.0f, kContentWidthDip, 20.0f));
+                 Gdiplus::RectF(kMarginDip, static_cast<Gdiplus::REAL>(kFooterTopDip),
+                                kContentWidthDip, 20.0f));
 }
 
 void MainWindow::OnDpiChanged(UINT dpi, const RECT* suggestedRect) {
@@ -553,6 +655,23 @@ void MainWindow::OnDpiChanged(UINT dpi, const RECT* suggestedRect) {
 
 void MainWindow::OnCommand(int controlId, int notification) {
     if (notification != BN_CLICKED) {
+        return;
+    }
+    if (controlId == kAutoStartCheckboxId) {
+        // 注册表写入成功后同步内存状态和原生按钮状态。
+        const bool requested = !autoStart_;
+        std::wstring error;
+        if (SetAutoStartEnabled(requested, &error)) {
+            autoStart_ = requested;
+        } else {
+            const std::wstring message = L"设置开机自启失败：\n\n" + error;
+            MessageBoxW(hwnd_, message.c_str(), L"Keep Awake", MB_ICONWARNING | MB_OK);
+        }
+        if (autoStartCheckbox_) {
+            SendMessageW(autoStartCheckbox_, BM_SETCHECK,
+                         autoStart_ ? BST_CHECKED : BST_UNCHECKED, 0);
+            InvalidateRect(autoStartCheckbox_, nullptr, FALSE);
+        }
         return;
     }
     if (controlId < kRadioFirstId || controlId >= kRadioFirstId + kRadioCount) {
@@ -688,6 +807,44 @@ LRESULT CALLBACK MainWindow::RadioSubclassProc(HWND hwnd, UINT message, WPARAM w
     return DefSubclassProc(hwnd, message, wParam, lParam);
 }
 
+LRESULT CALLBACK MainWindow::AutoStartSubclassProc(HWND hwnd, UINT message, WPARAM wParam,
+                                                   LPARAM lParam, UINT_PTR, DWORD_PTR refData) {
+    auto* self = reinterpret_cast<MainWindow*>(refData);
+    if (self == nullptr) {
+        return DefSubclassProc(hwnd, message, wParam, lParam);
+    }
+
+    switch (message) {
+        case WM_MOUSEMOVE: {
+            if (!self->hoveredAutoStart_) {
+                self->hoveredAutoStart_ = true;
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+            TRACKMOUSEEVENT track{};
+            track.cbSize = sizeof(track);
+            track.dwFlags = TME_LEAVE;
+            track.hwndTrack = hwnd;
+            TrackMouseEvent(&track);
+            SetCursor(LoadCursorW(nullptr, IDC_HAND));
+            break;
+        }
+        case WM_MOUSELEAVE: {
+            if (self->hoveredAutoStart_) {
+                self->hoveredAutoStart_ = false;
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+            break;
+        }
+        case WM_NCDESTROY:
+            RemoveWindowSubclass(hwnd, &MainWindow::AutoStartSubclassProc,
+                                 static_cast<UINT_PTR>(GetDlgCtrlID(hwnd)));
+            break;
+        default:
+            break;
+    }
+    return DefSubclassProc(hwnd, message, wParam, lParam);
+}
+
 void MainWindow::CreateFonts() {
     DestroyFonts();
 
@@ -764,6 +921,9 @@ void MainWindow::Layout() {
             MoveWindow(radios_[i], x, MulDiv(kRadioTopDip + i * kRadioHeightDip, dpi_, 96),
                        width, height, TRUE);
         }
+    }
+    if (autoStartCheckbox_) {
+        MoveWindow(autoStartCheckbox_, x, MulDiv(kAutoStartTopDip, dpi_, 96), width, height, TRUE);
     }
 }
 

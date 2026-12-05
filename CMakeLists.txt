@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(KeepAwake VERSION 1.0.2 LANGUAGES CXX)
+project(KeepAwake VERSION 1.0.3 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -28,6 +28,7 @@ add_executable(KeepAwake WIN32
     src/main.cpp
     src/main_window.cpp
     src/keep_awake.cpp
+    src/auto_start.cpp
     "${CMAKE_CURRENT_BINARY_DIR}/app.rc"
 )
 
@@ -57,6 +58,7 @@ target_link_libraries(KeepAwake PRIVATE
     gdi32
     gdiplus
     comctl32
+    advapi32
 )
 
 set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT KeepAwake)
