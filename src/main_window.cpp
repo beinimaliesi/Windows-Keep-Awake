@@ -358,6 +358,7 @@ void MainWindow::OnCreate() {
 
     Layout();
     UpdateStatusText();
+    StartAwake();
 }
 
 bool MainWindow::ConfirmClose() {
